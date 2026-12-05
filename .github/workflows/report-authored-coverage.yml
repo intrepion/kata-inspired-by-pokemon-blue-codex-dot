@@ -1,0 +1,39 @@
+name: Report authored coverage
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix tools/coverage --ignore-scripts --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/tidebound" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.64.1
+      - run: |
+          "$RUNNER_TEMP/tidebound/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Measure unit and localhost browser coverage
+        env:
+          TIDEBOUND_COVERAGE_DIR: ${{ runner.temp }}/tidebound-coverage
+          TIDEBOUND_PLAYWRIGHT: ${{ runner.temp }}/tidebound/node_modules/playwright/index.mjs
+        run: |
+          mkdir -p "$TIDEBOUND_COVERAGE_DIR"
+          npx --no-install vitest run --config tools/coverage/vitest.config.mjs
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 5181 --strictPort --config tools/coverage/vite.config.mjs > "$RUNNER_TEMP/tidebound-vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5181/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:5181/ > /dev/null
+          node tools/coverage/browser.mjs
+          node tools/coverage/report.mjs
