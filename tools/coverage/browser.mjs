@@ -95,7 +95,8 @@ try{
  const swapped=await getSave();
  assert.equal(swapped.party[0].species,"spriglet");
  assert.equal(swapped.storage[0].species,"cindervix");
- assert.ok(swapped.storage[0].hp>1);
+ assert.ok(swapped.party[0].hp>1);
+ assert.equal(swapped.storage[0].hp,1);
  await page.keyboard.press("Escape");
  await record();
  await setFixture("switch");
@@ -107,7 +108,7 @@ try{
  await record();
  await setFixture("ending");
  await page.locator(".battle-view").waitFor();
- while(await page.locator(".battle-view").count()){
+ for(let blows=0;blows<8&&await page.locator(".battle-view").count();blows++){
    await action("attack:0").click();
  }
  await page.getByRole("dialog",{name:"ending"}).waitFor();
