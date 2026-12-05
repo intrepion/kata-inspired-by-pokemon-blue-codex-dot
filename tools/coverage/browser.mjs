@@ -34,9 +34,12 @@ try{
  await action("open:reset").click();await page.getByRole("button",{name:"Start over",exact:true}).click();
  await action("begin").waitFor();
  await record();
+ await action("starter:cindervix").click();
+ await action("begin").click();
  // Restore a lawful starter save near the trader and warden rather than relying on walk RNG.
  await page.evaluate(()=>{
    const key="tidebound-v1",s=JSON.parse(localStorage.getItem(key));
+   if(!s) throw Error("Expected newly saved expedition");
    s.x=3;s.y=5;s.coins=50;s.nets=1;s.potions=1;s.party[0].hp=1;
    localStorage.setItem(key,JSON.stringify(s));
  });
