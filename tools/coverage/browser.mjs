@@ -16,6 +16,10 @@ try{
  assert.equal(await action("starter:puddlepip").getAttribute("aria-pressed"),"true");
  await action("begin").click();
  await page.locator(".coordinate").waitFor();
+ await action("sound").click();
+ assert.equal(await action("sound").textContent(),"Sound on");
+ await action("sound").click();
+ assert.equal(await action("sound").textContent(),"Sound off");
  const before=await page.locator(".coordinate").textContent();
  await action("travel:8,3").click();
  assert.notEqual(await page.locator(".coordinate").textContent(),before);
