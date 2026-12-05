@@ -71,10 +71,10 @@ try{
  await record();
  const setFixture=async(kind)=>{
    await page.evaluate(async kind=>{
-     const {newGame,act,encodeSave}=await import("/src/game.ts");
+     const {newGame,act,encodeSave,decodeSave}=await import("/src/game.ts");
      let state=newGame("cindervix",1);
      const reserve={...newGame("spriglet").party[0],id:state.nextId++};
-     state.seen.push("spriglet");state.caught.push("spriglet");
+     if(kind!=="ending"){state.seen.push("spriglet");state.caught.push("spriglet");}
      if(kind==="sanctuary"){
        state.x=3;state.y=4;state.storage.push(reserve);state.party[0].hp=1;
      }else if(kind==="switch"){
@@ -84,7 +84,9 @@ try{
        state=act(state,{type:"challenge"});state.battle.enemies.forEach(c=>c.hp=1);
        state.party[0].level=12;state.party[0].hp=95;state.party[0].focus=24;
      }
-     localStorage.setItem("tidebound-v1",encodeSave(state));
+     const raw=encodeSave(state);
+     if(!decodeSave(raw))throw Error("Rejected fixture: "+kind);
+     localStorage.setItem("tidebound-v1",raw);
    },kind);
    await page.reload();
  };
