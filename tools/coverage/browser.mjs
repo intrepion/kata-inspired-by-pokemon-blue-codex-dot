@@ -60,6 +60,32 @@ try{
  await action("retreat").click();
  await page.locator(".exploration").waitFor();
  await record();
+ await action("open:reset").click();
+ await page.getByRole("button",{name:"Start over",exact:true}).click();
+ await action("begin").waitFor();
+ await page.evaluate(()=>{
+   Storage.prototype.getItem=()=>{throw Error("storage unavailable");};
+   Storage.prototype.setItem=()=>{throw Error("storage unavailable");};
+ });
+ await record();
+ await page.addInitScript(()=>{
+   Storage.prototype.getItem=()=>{throw Error("storage unavailable");};
+   Storage.prototype.setItem=()=>{throw Error("storage unavailable");};
+ });
+ await page.reload();
+ await page.getByText(/browser storage is unavailable/i).waitFor();
+ await action("begin").click();
+ await page.getByText(/save storage is full or unavailable/i).waitFor();
+ const at=await page.locator(".coordinate").textContent();
+ await page.keyboard.press("ArrowRight");
+ assert.notEqual(await page.locator(".coordinate").textContent(),at);
+ await action("open:guide").first().click();
+ const close=page.locator(".close-button");
+ await close.waitFor();
+ await page.keyboard.press("Shift+Tab");
+ assert.ok(await page.evaluate(()=>document.activeElement.closest(".modal")));
+ await page.keyboard.press("Escape");
+ await record();
  assert.deepEqual(errors,[]);
  assert.ok(snapshots.every(s=>s&&Object.hasOwn(s,"src/main.ts")));
  writeFileSync(join(process.env.TIDEBOUND_COVERAGE_DIR,"browser.json"),JSON.stringify(snapshots),{flag:"wx"});
