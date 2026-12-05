@@ -34,6 +34,38 @@ try{
  await action("open:reset").click();await page.getByRole("button",{name:"Start over",exact:true}).click();
  await action("begin").waitFor();
  await record();
+ // Restore a lawful starter save near the trader and warden rather than relying on walk RNG.
+ await page.evaluate(()=>{
+   const key="tidebound-v1",s=JSON.parse(localStorage.getItem(key));
+   s.x=3;s.y=5;s.coins=50;s.nets=1;s.potions=1;s.party[0].hp=1;
+   localStorage.setItem(key,JSON.stringify(s));
+ });
+ await page.reload();
+ await action("open:camp").click();
+ await action("buy:net").click();
+ await action("buy:potion").click();
+ assert.match(await page.locator(".modal").textContent(),/supplies|Trader|Tonics/i);
+ const trade=await page.evaluate(()=>JSON.parse(localStorage.getItem("tidebound-v1")));
+ assert.deepEqual([trade.coins,trade.nets,trade.potions],[15,2,2]);
+ await page.keyboard.press("Escape");
+ await page.keyboard.press("Space");
+ assert.match(await page.locator(".message").textContent(),/Rested at camp/);
+ const rested=await page.evaluate(()=>JSON.parse(localStorage.getItem("tidebound-v1")));
+ assert.equal(rested.nets,3);assert.ok(rested.party[0].hp>1);
+ await record();
+ await page.evaluate(()=>{
+   const key="tidebound-v1",s=JSON.parse(localStorage.getItem(key));
+   s.x=12;s.y=3;s.battle=null;localStorage.setItem(key,JSON.stringify(s));
+ });
+ await page.reload();
+ await action("interact").click();
+ await page.locator(".battle-view").waitFor();
+ assert.match(await page.locator(".battle-heading").textContent(),/Rootkeeper/);
+ assert.equal(await action("capture").isDisabled(),true);
+ await action("retreat").click();
+ await page.locator(".exploration").waitFor();
+ assert.match(await page.locator(".message").textContent(),/camp trail/);
+ await record();
  await page.evaluate(()=>localStorage.setItem("tidebound-v1","{damaged"));
  await page.reload();
  await page.getByText(/previous save could not be read/i).waitFor();
