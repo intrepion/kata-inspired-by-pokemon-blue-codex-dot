@@ -69,6 +69,51 @@ try{
  await page.locator(".exploration").waitFor();
  assert.match(await page.locator(".message").textContent(),/camp trail/);
  await record();
+ const setFixture=async(kind)=>{
+   await page.evaluate(async kind=>{
+     const {newGame,act,encodeSave}=await import("/src/game.ts");
+     let state=newGame("cindervix",1);
+     const reserve={...newGame("spriglet").party[0],id:state.nextId++};
+     state.seen.push("spriglet");state.caught.push("spriglet");
+     if(kind==="sanctuary"){
+       state.x=3;state.y=4;state.storage.push(reserve);state.party[0].hp=1;
+     }else if(kind==="switch"){
+       state.party.push(reserve);state=act(state,{type:"encounter"});state.party[0].hp=0;
+     }else if(kind==="ending"){
+       state.x=12;state.y=3;state.region=3;state.sigils=3;
+       state=act(state,{type:"challenge"});state.battle.enemies.forEach(c=>c.hp=1);
+       state.party[0].level=12;state.party[0].hp=95;state.party[0].focus=24;
+     }
+     localStorage.setItem("tidebound-v1",encodeSave(state));
+   },kind);
+   await page.reload();
+ };
+ const getSave=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("tidebound-v1")));
+ await setFixture("sanctuary");
+ await action("open:party").first().click();
+ await action("exchange:0").click();
+ const swapped=await getSave();
+ assert.equal(swapped.party[0].species,"spriglet");
+ assert.equal(swapped.storage[0].species,"cindervix");
+ assert.ok(swapped.storage[0].hp>1);
+ await page.keyboard.press("Escape");
+ await record();
+ await setFixture("switch");
+ assert.equal(await action("retreat").isDisabled(),true);
+ await action("open:party").last().click();
+ await action("switch:1").click();
+ assert.equal((await getSave()).battle.turn,0);
+ assert.equal((await getSave()).battle.active,1);
+ await record();
+ await setFixture("ending");
+ await page.locator(".battle-view").waitFor();
+ while(await page.locator(".battle-view").count()){
+   await action("attack:0").click();
+ }
+ await page.getByRole("dialog",{name:"ending"}).waitFor();
+ assert.equal((await getSave()).ended,true);
+ await page.getByRole("button",{name:"Keep exploring"}).click();
+ await record();
  await page.evaluate(()=>localStorage.setItem("tidebound-v1","{damaged"));
  await page.reload();
  await page.getByText(/previous save could not be read/i).waitFor();
