@@ -7,6 +7,7 @@ const origin="http://127.0.0.1:5181";
 const snapshots=[];
 try{
  const page=await browser.newPage();
+ page.setDefaultTimeout(8000);
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  const action=a=>page.locator(`[data-action="${a}"]`);
@@ -78,11 +79,25 @@ try{
      const {newGame,act,encodeSave,decodeSave}=await import("/src/game.ts");
      let state=newGame("cindervix",1);
      const reserve={...newGame("spriglet").party[0],id:state.nextId++};
-     if(kind!=="ending"){state.seen.push("spriglet");state.caught.push("spriglet");}
+     if(["sanctuary","switch","status","rival"].includes(kind)){state.seen.push("spriglet");state.caught.push("spriglet");}
      if(kind==="sanctuary"){
        state.x=3;state.y=4;state.storage.push(reserve);state.party[0].hp=1;
      }else if(kind==="switch"){
        state.party.push(reserve);state=act(state,{type:"encounter"});state.party[0].hp=0;
+     }else if(kind==="rival"){
+       state.party.push(reserve);state.x=3;state.y=8;state=act(state,{type:"rival"});
+     }else if(kind==="status"){
+       state.party.push(reserve);state=act(state,{type:"encounter"});
+       state.party[0].level=6;state.party[0].hp=7;state.party[0].focus=0;
+       state.party[0].drowsy=2;state.party[0].guard=true;
+       state.battle.enemies[0].hp=1;state.battle.enemies[0].drowsy=1;
+     }else if(kind==="crossing"){
+       state.x=16;state.y=3;state.sigils=1;
+       state.seen.push("pebblune");
+     }else if(kind==="trail"){
+       state.region=2;state.sigils=2;state.x=3;state.y=4;
+     }else if(kind==="trial"){
+       state.region=3;state.sigils=3;state.x=12;state.y=3;
      }else if(kind==="ending"){
        state.x=12;state.y=3;state.region=3;state.sigils=3;
        state=act(state,{type:"challenge"});state.battle.enemies.forEach(c=>c.hp=1);
@@ -112,6 +127,68 @@ try{
  assert.equal((await getSave()).battle.turn,0);
  assert.equal((await getSave()).battle.active,1);
  await record();
+ await setFixture("rival");
+ await page.locator(".battle-view").waitFor();
+ assert.match(await page.locator(".battle-heading").textContent(),/Lio/);
+ assert.equal(await action("capture").isDisabled(),true);
+ await action("sound").click();
+ await action("open:party").last().click();
+ await action("switch:1").click();
+ assert.equal((await getSave()).battle.turn,1);
+ await action("retreat").click();
+ await page.locator(".exploration").waitFor();
+ await record();
+ await setFixture("status");
+ await page.locator(".battle-view").waitFor();
+ assert.equal(await action("attack:1").isDisabled(),true);
+ assert.match(await action("attack:2").textContent(),/Halve next hit/);
+ assert.match(await action("attack:3").textContent(),/drowsy/i);
+ assert.match(await page.locator(".player-info").textContent(),/Sheltered/);
+ assert.match(await page.locator(".battle-view").textContent(),/drowsy/i);
+ await action("potion").click();
+ assert.equal((await getSave()).potions,3);
+ await action("capture").click();
+ await page.locator(".exploration").waitFor();
+ assert.equal((await getSave()).nets,7);
+ assert.equal((await getSave()).party.length,3);
+ await action("open:party").first().click();
+ await action("lead:1").click();
+ assert.equal((await getSave()).party[0].species,"spriglet");
+ await page.keyboard.press("Escape");
+ await record();
+ await setFixture("crossing");
+ await page.locator(".exploration").waitFor();
+ await page.getByText(/Sigil earned/i).waitFor();
+ await action("open:journal").click();
+ assert.match(await page.locator(".journal-card").filter({hasText:"Pebblune"}).textContent(),/◌/);
+ const lastBtn=page.locator(".modal button:not(:disabled)").last();
+ await lastBtn.focus(); await page.keyboard.press("Tab");
+ assert.ok(await page.evaluate(()=>document.activeElement.closest(".modal")));
+ await page.keyboard.press("Escape");
+ await page.keyboard.press("ArrowRight");
+ assert.equal((await getSave()).region,1);
+ await page.keyboard.press("ArrowLeft");
+ assert.equal((await getSave()).region,0);
+ await record();
+ await setFixture("trail");
+ assert.match(await action("interact").textContent(),/Rest at camp/);
+ await action("interact").click();
+ await page.locator(".message").getByText(/Rested at camp/).waitFor();
+ const start=(await getSave()).steps;
+ const bbox=await page.locator("#world").boundingBox();
+ await page.locator("#world").click({position:{x:(4.5/19)*bbox.width,y:(4.5/13)*bbox.height}});
+ assert.ok((await getSave()).steps>start);
+ await action("walk:1,0").click();
+ assert.equal((await getSave()).x,5);
+ await page.keyboard.press("Control+ArrowRight");
+ assert.equal((await getSave()).x,5);
+ await page.locator(".brand").click();
+ assert.equal((await getSave()).x,5);
+ await record();
+ await setFixture("trial");
+ assert.match(await action("interact").textContent(),/Begin Lantern Trial/);
+ await page.getByText("Light the way home",{exact:true}).waitFor();
+ await record();
  await setFixture("ending");
  await page.locator(".battle-view").waitFor();
  for(let blows=0;blows<8&&await page.locator(".battle-view").count();blows++){
@@ -120,6 +197,8 @@ try{
  await page.getByRole("dialog",{name:"ending"}).waitFor();
  assert.equal((await getSave()).ended,true);
  await page.getByRole("button",{name:"Keep exploring"}).click();
+ assert.equal(await action("interact").isDisabled(),true);
+ assert.match(await action("interact").textContent(),/Beacon restored/);
  await record();
  await page.evaluate(()=>localStorage.setItem("tidebound-v1","{damaged"));
  await page.reload();
