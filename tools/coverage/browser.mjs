@@ -79,7 +79,7 @@ try{
      const {newGame,act,encodeSave,decodeSave}=await import("/src/game.ts");
      let state=newGame("cindervix",1);
      const reserve={...newGame("spriglet").party[0],id:state.nextId++};
-     if(["sanctuary","switch","status","rival"].includes(kind)){state.seen.push("spriglet");state.caught.push("spriglet");}
+     if(["sanctuary","switch","status","rival","resting"].includes(kind)){state.seen.push("spriglet");state.caught.push("spriglet");}
      if(kind==="sanctuary"){
        state.x=3;state.y=4;state.storage.push(reserve);state.party[0].hp=1;
      }else if(kind==="switch"){
@@ -96,6 +96,12 @@ try{
        state.seen.push("pebblune");
      }else if(kind==="trail"){
        state.region=2;state.sigils=2;state.x=3;state.y=4;
+     }else if(kind==="resting"){
+       reserve.hp=0;state.party.push(reserve);state.x=3;state.y=8;state.rival=true;
+     }else if(kind==="signed-shrine"){
+       state.x=12;state.y=3;state.sigils=1;
+     }else if(kind==="grass"){
+       state.x=6;state.y=3;state.seed=1972;
      }else if(kind==="trial"){
        state.region=3;state.sigils=3;state.x=12;state.y=3;
      }else if(kind==="ending"){
@@ -184,6 +190,37 @@ try{
  assert.equal((await getSave()).x,5);
  await page.locator(".brand").click();
  assert.equal((await getSave()).x,5);
+ await record();
+ await setFixture("resting");
+ assert.equal(await action("interact").isDisabled(),true);
+ assert.equal(await action("interact").textContent(),"Talk to Lio");
+ assert.match(await page.locator(".side-party").textContent(),/Resting/);
+ await action("open:party").first().click();
+ assert.equal(await action("lead:1").isDisabled(),true);
+ await page.keyboard.press("Escape");
+ await record();
+ await setFixture("signed-shrine");
+ assert.equal(await action("interact").textContent(),"Sigil earned");
+ assert.equal(await action("interact").isDisabled(),true);
+ const here=(await getSave()).steps;
+ await page.locator("body").evaluate(body=>body.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",repeat:true,bubbles:true,cancelable:true})));
+ assert.equal((await getSave()).steps,here);
+ await action("travel:17,3").click();
+ assert.equal((await getSave()).region,1);
+ await record();
+ await setFixture("grass");
+ await action("travel:8,3").click();
+ await page.locator(".battle-view").waitFor();
+ assert.equal((await getSave()).x,7,"a grass encounter interrupts travel before its destination");
+ const beforeBattle=await getSave();
+ await page.keyboard.press("ArrowRight");
+ assert.deepEqual(await getSave(),beforeBattle);
+ await page.evaluate(()=>{
+   const invalid=document.createElement("button");
+   invalid.dataset.action="travel:5,4";invalid.textContent="Stale travel button";
+   document.querySelector(".shell").append(invalid);invalid.click();invalid.remove();
+ });
+ assert.deepEqual(await getSave(),beforeBattle);
  await record();
  await setFixture("trial");
  assert.match(await action("interact").textContent(),/Begin Lantern Trial/);

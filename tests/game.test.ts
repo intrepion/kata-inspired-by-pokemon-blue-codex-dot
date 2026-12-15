@@ -240,3 +240,15 @@ it('completed islands cannot be challenged again and a no-sigil challenge cannot
  expect(act({...start,x:13,y:3,sigils:1},{type:'challenge'}).battle).toBeNull();
  expect(act({...start,region:2,sigils:1,x:13,y:3},{type:'challenge'}).battle).toBeNull();
 });
+
+it('invalid displacement and shore edges reject movement without consuming steps',()=>{
+ const s=newGame('spriglet');
+ for(const [dx,dy] of [[0,0],[1,1],[1.5,0],[0,.5]])expect(act(s,{type:'walk',dx,dy})).toBe(s);
+ const edge={...s,x:1,y:3};
+ expect(act(edge,{type:'walk',dx:-1,dy:0})).toBe(edge);
+});
+it('unknown companion species and non-object entries cannot restore',()=>{
+ const s=newGame('spriglet');
+ for(const entry of [null,{...s.party[0],species:'unknown'},{...s.party[0],species:['spriglet']}])
+   expect(decodeSave(JSON.stringify({...s,party:[entry]}))).toBeNull();
+});
